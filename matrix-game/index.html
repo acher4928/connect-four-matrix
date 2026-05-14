@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MATRIX CONNECT 4</title>
+    <!-- Подключение шрифтов -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --primary-color: #00FF00; /* Matrix Green */
+            --secondary-color: #003300; /* Dark Green */
+            --bg-color: #000000;
+            --accent-color: #008F11;
+            --alert-color: #FF0000; /* Agent Red */
+            --blue-color: #00FFFF; /* Operator Blue */
+            --text-shadow: 0 0 5px var(--primary-color), 0 0 10px var(--primary-color);
+            --box-glow: 0 0 10px var(--primary-color), inset 0 0 10px var(--primary-color);
+            --font-main: 'Share Tech Mono', monospace;
+            --font-term: 'VT323', monospace;
+            
+            /* Настройки темы по умолчанию */
+            --theme-hue: 120; /* Green */
+            --theme-sat: 100%;
+            --theme-light: 50%;
+        }
+
+        /* Темы (классы на body) */
+        body.theme-red { --primary-color: #FF0000; --secondary-color: #330000; --accent-color: #8F0000; }
+        body.theme-blue { --primary-color: #00FFFF; --secondary-color: #003333; --accent-color: #008F8F; }
+
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--primary-color);
+            font-family: var(--font-main);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* --- Эффекты фона и CRT --- */
+        #matrix-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            opacity: 0.3;
+        }
+
+        .scanlines {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.2));
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 999;
+            opacity: 0.6;
+        }
+
+        /* --- UI Layout --- */
+        .ui-container {
+            width: 95vmin;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            gap: 2vmin;
+            z-index: 10;
+        }
+
+        /* Верхняя панель */
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid var(--primary-color);
+            padding-bottom: 1vmin;
+            margin-bottom: 1vmin;
+            text-shadow: var(--text-shadow);
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 4vmin;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .status-display {
+            font-family: var(--font-term);
+            font-size: 3vmin;
+            animation: blinkText 2s infinite;
+        }
+
+        /* Кнопки */
+        .btn-group {
+            display: flex;
+            gap: 1vmin;
+        }
+
+        button {
+            background: transparent;
+            border: 1px solid var(--primary-color);
+            color: var(--primary-color);
+            font-family: var(--font-main);
+            font-size: 2vmin;
+            padding: 1vmin 2vmin;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            box-shadow: 0 0 5px var(--secondary-color);
+        }
+
+        button:hover, button:focus {
+            background: var(--primary-color);
+            color: var(--bg-color);
+            box-shadow: 0 0 15px var(--primary-color);
+            outline: none;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        /* --- Игровое поле --- */
+        .game-board-wrapper {
+            position: relative;
+            padding: 2vmin;
+            border: 2px solid var(--primary-color);
+            box-shadow: var(--box-glow);
+            background: rgba(0, 10, 0, 0.8);
+            border-radius: 10px;
+        }
+
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            grid-template-rows: repeat(6, 1fr);
+            gap: 1vmin;
+            width: 80vmin; /* Резиновый размер */
+            height: 68.5vmin; /* Соотношение сторон ~7:6 */
+            max-width: 600px;
+            max-height: 514px;
+        }
+
+        .cell {
+            background: var(--bg-color);
+            border: 1px solid var(--secondary-color);
+            border-radius: 50%;
+            position: relative;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: border-color 0.3s;
+        }
+
+        /* Фокус клавиатуры */
+        .cell:focus-visible {
+            outline: 2px dashed var(--primary-color);
+            z-index: 2;
+        }
+
+        /* Фишки */
+        .chip {
+            width: 80%;
+            height: 80%;
+            border-radius: 50%;
+            position: absolute;
+            transform: translateY(-500%); /* Start above */
+            transition: transform 0.5s cubic-bezier(0.5, 0, 0.75, 0);
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+        }
+
+        .chip.p1 {
+            background: var(--primary-color);
+            box-shadow: 0 0 15px var(--primary-color);
+        }
+        
+        .chip.p2 {
+            background: var(--alert-color); /* Default enemy color */
+            box-shadow: 0 0 15px var(--alert-color);
+        }
+
+        /* Анимация падения */
+        .chip.dropped {
+            transform: translateY(0);
+        }
+
+        /* Победная линия */
+        .chip.winner {
+            filter: brightness(1.5);
+            animation: pulseWin 0.8s infinite alternate;
+        }
+
+        /* Индикатор столбца при наведении */
+        .column-hover {
+            border-color: var(--primary-color);
+            background: rgba(0, 255, 0, 0.1);
+        }
+
+        /* --- Модальное окно (Конструкт) --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(5px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .terminal-window {
+            width: 90vmin;
+            max-width: 500px;
+            border: 2px solid var(--primary-color);
+            background: #000;
+            padding: 20px;
+            box-shadow: 0 0 20px var(--primary-color);
+            font-family: var(--font-term);
+            color: var(--primary-color);
+        }
+
+        .terminal-header {
+            border-bottom: 1px solid var(--secondary-color);
+            margin-bottom: 15px;
+            padding-bottom: 5px;
+            font-size: 1.5rem;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .setting-row {
+            margin-bottom: 15px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .setting-label {
+            font-size: 1.2rem;
+            margin-bottom: 5px;
+            opacity: 0.8;
+        }
+
+        .setting-options {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .option-btn {
+            flex: 1;
+            padding: 8px;
+            font-size: 1rem;
+            border: 1px solid var(--secondary-color);
+            background: #050505;
+            color: var(--primary-color);
+            cursor: pointer;
+        }
+
+        .option-btn.selected {
+            background: var(--primary-color);
+            color: black;
+            font-weight: bold;
+            box-shadow: 0 0 10px var(--primary-color);
+        }
+
+        .close-modal-btn {
+            width: 100%;
+            margin-top: 10px;
+            font-size: 1.2rem;
+        }
+
+        /* --- Canvas для частиц --- */
+        #particle-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        /* --- Анимации --- */
+        @keyframes blinkText {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        @keyframes pulseWin {
+            from { transform: scale(1); filter: brightness(1.2); }
+            to { transform: scale(1.1); filter: brightness(2); }
+        }
+
+        /* Accessibility: Reduced Motion */
+        @media (prefers-reduced-motion: reduce) {
+            .chip { transition: none; }
+            .chip.winner { animation: none; border: 3px solid white; }
+            .scanlines { display: none; }
+            #matrix-bg { display: none; }
+        }
+    </style>
+</head>
+<body class="theme-green">
+
+    <!-- Фоновые эффекты -->
+    <canvas id="matrix-bg"></canvas>
+    <div class="scanlines"></div>
+    <canvas id="particle-canvas"></canvas>
+
+    <!-- Основной интерфейс -->
+    <div class="ui-container">
+        <header class="top-bar">
+            <h1>CONNECT_4.exe</h1>
+            <div id="status-text" class="status-display" aria-live="polite">ОЖИДАНИЕ ВВОДА...</div>
+            <div class="btn-group">
+                <button onclick="game.resetGame()" aria-label="Новый раунд">НОВЫЙ РАУНД</button>
+                <button onclick="ui.openSettings()" aria-label="Настройки системы">НАСТРОЙКИ</button>
+            </div>
+        </header>
+
+        <div class="game-board-wrapper">
+            <div id="board" class="game-board" role="grid" aria-label="Игровое поле 4 в ряд">
+                <!-- Ячейки генерируются JS -->
+            </div>
+        </div>
+        
+        <div style="text-align: center; font-size: 1.5vmin; opacity: 0.7; margin-top: 10px;">
+            [СТРЕЛКИ] Выбор | [ENTER] Загрузка | [ESC] Меню
+        </div>
+    </div>
+
+    <!-- Модальное окно настроек -->
+    <div id="settings-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="terminal-window">
+            <div class="terminal-header">
+                <span id="modal-title">> КОНСТРУКТ_НАСТРОЙКИ</span>
+                <span style="cursor:pointer" onclick="ui.closeSettings()">[X]</span>
+            </div>
+
+            <div class="setting-row">
+                <div class="setting-label">ВИЗУАЛЬНЫЙ ПРОТОКОЛ (ТЕМА):</div>
+                <div class="setting-options">
+                    <button class="option-btn selected" onclick="ui.setTheme('green')">MATRIX (ЗЕЛ.)</button>
+                    <button class="option-btn" onclick="ui.setTheme('red')">AGENT (КРАС.)</button>
+                    <button class="option-btn" onclick="ui.setTheme('blue')">ZION (СИН.)</button>
+                </div>
+            </div>
+
+            <div class="setting-row">
+                <div class="setting-label">ПРОТИВНИК:</div>
+                <div class="setting-options">
+                    <button class="option-btn selected" onclick="ui.setMode('pvp')">ЧЕЛОВЕК (PVP)</button>
+                    <button class="option-btn" onclick="ui.setMode('pve')">АРХИТЕКТОР (PVE)</button>
+                </div>
+            </div>
+
+            <div class="setting-row" id="difficulty-row" style="display:none;">
+                <div class="setting-label">УРОВЕНЬ ДОСТУПА ИИ:</div>
+                <div class="setting-options">
+                    <button class="option-btn" onclick="ui.setDifficulty('easy')">ВИРУС (ЛЕГКО)</button>
+                    <button class="option-btn selected" onclick="ui.setDifficulty('medium')">СМИТ (СРЕДНЕ)</button>
+                    <button class="option-btn" onclick="ui.setDifficulty('hard')">АРХИТЕКТОР (СЛОЖНО)</button>
+                </div>
+            </div>
+
+            <div class="setting-row">
+                <div class="setting-label">ПЕРВЫЙ ХОД:</div>
+                <div class="setting-options">
+                    <button class="option-btn selected" onclick="ui.setStarter('p1')">ИГРОК 1</button>
+                    <button class="option-btn" onclick="ui.setStarter('p2')">ИГРОК 2 / ИИ</button>
+                </div>
+            </div>
+
+            <button class="close-modal-btn" onclick="ui.saveAndClose()">[ ПРИМЕНИТЬ ИЗМЕНЕНИЯ ]</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * MATRIX RAIN EFFECT (Background)
+         */
+        const canvas = document.getElementById('matrix-bg');
+        const ctx = canvas.getContext('2d');
+
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+        const cols = Math.floor(width / 20);
+        const ypos = Array(cols).fill(0);
+
+        // Цвет зависит от CSS переменной, берем дефолт или вычисляем
+        function getMatrixColor() {
+            const style = getComputedStyle(document.body);
+            return style.getPropertyValue('--primary-color').trim();
+        }
+
+        function matrixStep() {
+            // Полупрозрачный черный прямоугольник для эффекта следа
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.fillStyle = getMatrixColor();
+            ctx.font = '15px monospace';
+
+            ypos.forEach((y, ind) => {
+                const text = String.fromCharCode(Math.random() * 128);
+                const x = ind * 20;
+                ctx.fillText(text, x, y);
+                
+                if (y > 100 + Math.random() * 10000) ypos[ind] = 0;
+                else ypos[ind] = y + 20;
+            });
+        }
+
+        setInterval(matrixStep, 50);
+
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        });
+
+        /**
+         * PARTICLE SYSTEM (Victory Effect)
+         */
+        const pCanvas = document.getElementById('particle-canvas');
+        const pCtx = pCanvas.getContext('2d');
+        let particles = [];
+        let animationId;
+
+        function resizeParticles() {
+            pCanvas.width = window.innerWidth;
+            pCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeParticles);
+        resizeParticles();
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.size = Math.random() * 5 + 2;
+                this.speedX = Math.random() * 6 - 3;
+                this.speedY = Math.random() * 6 - 3;
+                this.life = 100;
+                this.char = Math.random() > 0.5 ? '1' : '0';
+                if(Math.random() > 0.8) this.char = String.fromCharCode(0x30A0 + Math.random() * 96); // Katakana
+            }
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.life -= 1.5;
+                this.size *= 0.95;
+            }
+            draw() {
+                pCtx.fillStyle = this.color;
+                pCtx.globalAlpha = this.life / 100;
+                pCtx.font = `${this.size * 3}px monospace`;
+                pCtx.fillText(this.char, this.x, this.y);
+                pCtx.globalAlpha = 1;
+            }
+        }
+
+        function explode(x, y, color) {
+            for (let i = 0; i < 30; i++) {
+                particles.push(new Particle(x, y, color));
+            }
+            if (!animationId) animateParticles();
+        }
+
+        function animateParticles() {
+            pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+            particles.forEach((p, index) => {
+                p.update();
+                p.draw();
+                if (p.life <= 0) particles.splice(index, 1);
+            });
+
+            if (particles.length > 0) {
+                animationId = requestAnimationFrame(animateParticles);
+            } else {
+                animationId = null;
+            }
+        }
+
+        /**
+         * GAME LOGIC & AI
+         */
+        const ROWS = 6;
+        const COLS = 7;
+        const EMPTY = 0;
+        const P1 = 1; // Human / Neo
+        const P2 = 2; // Human 2 / AI / Smith
+
+        class ConnectFour {
+            constructor() {
+                this.board = [];
+                this.currPlayer = P1;
+                this.gameActive = false;
+                this.mode = 'pvp'; // pvp or pve
+                this.difficulty = 'medium'; // easy, medium, hard
+                this.starter = P1;
+                this.aiThinking = false;
+                
+                this.initBoard();
+            }
+
+            initBoard() {
+                this.board = Array(ROWS).fill().map(() => Array(COLS).fill(EMPTY));
+                this.renderBoard();
+                this.gameActive = true;
+                this.currPlayer = this.starter;
+                this.updateStatus(`ХОД: ${this.currPlayer === P1 ? 'ИГРОК 1 (NEO)' : 'ИГРОК 2 (SMITH)'}`);
+                
+                // Если ИИ ходит первым
+                if (this.mode === 'pve' && this.currPlayer === P2) {
+                    setTimeout(() => this.makeAiMove(), 800);
+                }
+            }
+
+            renderBoard() {
+                const boardEl = document.getElementById('board');
+                boardEl.innerHTML = '';
+                
+                // Создаем ячейки. Важно: Grid заполняется построчно, но логически нам удобнее думать колонками.
+                // Row 0 is TOP visually, but index 0 in array.
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const cell = document.createElement('div');
+                        cell.classList.add('cell');
+                        cell.dataset.row = r;
+                        cell.dataset.col = c;
+                        cell.setAttribute('role', 'gridcell');
+                        cell.setAttribute('aria-label', `Ряд ${r+1}, Колонка ${c+1}, Пусто`);
+                        
+                        // Keyboard nav
+                        cell.tabIndex = -1; 
+                        
+                        // Click event
+                        cell.addEventListener('click', () => this.handleMove(c));
+                        
+                        // Hover effect logic (desktop only mostly)
+                        cell.addEventListener('mouseenter', () => this.highlightColumn(c, true));
+                        cell.addEventListener('mouseleave', () => this.highlightColumn(c, false));
+
+                        boardEl.appendChild(cell);
+                    }
+                }
+                
+                // Setup keyboard navigation listener on the container
+                boardEl.addEventListener('keydown', (e) => this.handleKeyNav(e));
+            }
+
+            highlightColumn(colIdx, active) {
+                if(!this.gameActive || (this.mode === 'pve' && this.currPlayer === P2)) return;
+                const cells = document.querySelectorAll('.cell');
+                cells.forEach(c => {
+                    if(parseInt(c.dataset.col) === colIdx) {
+                        if(active) c.classList.add('column-hover');
+                        else c.classList.remove('column-hover');
+                    }
+                });
+            }
+
+            handleKeyNav(e) {
+                if (!this.gameActive) return;
+                
+                // Find currently focused cell or default to bottom center
+                let activeEl = document.activeElement;
+                if (!activeEl.classList.contains('cell')) {
+                    // Focus last moved col bottom cell or default
+                    const lastCol = 3; 
+                    activeEl = document.querySelector(`.cell[data-row="${ROWS-1}"][data-col="${lastCol}"]`);
+                    if(activeEl) activeEl.focus();
+                    else return;
+                }
+
+                let r = parseInt(activeEl.dataset.row);
+                let c = parseInt(activeEl.dataset.col);
+
+                if (e.key === 'ArrowRight') {
+                    c = Math.min(c + 1, COLS - 1);
+                } else if (e.key === 'ArrowLeft') {
+                    c = Math.max(c - 1, 0);
+                } else if (e.key === 'Enter' || e.key === ' ') {
+                    this.handleMove(c);
+                    return;
+                } else {
+                    return;
+                }
+
+                // Move focus to bottom row of that column for easier play
+                const nextCell = document.querySelector(`.cell[data-row="${ROWS-1}"][data-col="${c}"]`);
+                if (nextCell) nextCell.focus();
+            }
+
+            handleMove(col) {
+                if (!this.gameActive || this.aiThinking) return;
+
+                // Find lowest empty row in this col
+                const row = this.getAvailableRow(col);
+                if (row === -1) return; // Column full
+
+                this.placeChip(row, col, this.currPlayer);
+
+                if (this.checkWin(row, col, this.currPlayer)) {
+                    this.endGame(this.currPlayer);
+                } else if (this.checkDraw()) {
+                    this.endGame(0);
+                } else {
+                    this.switchTurn();
+                }
+            }
+
+            getAvailableRow(col) {
+                for (let r = ROWS - 1; r >= 0; r--) {
+                    if (this.board[r][col] === EMPTY) return r;
+                }
+                return -1;
+            }
+
+            placeChip(r, c, player) {
+                this.board[r][c] = player;
+                
+                // Visual update
+                const cell = document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
+                const chip = document.createElement('div');
+                chip.classList.add('chip');
+                chip.classList.add(player === P1 ? 'p1' : 'p2');
+                
+                // Custom icons based on theme? Using simple circles via CSS for now, 
+                // but we can add text inside for "1" and "0"
+                chip.innerText = player === P1 ? '1' : '0';
+                chip.style.display = 'flex';
+                chip.style.alignItems = 'center';
+                chip.style.justifyContent = 'center';
+                chip.style.color = '#000';
+                chip.style.fontWeight = 'bold';
+                chip.style.fontSize = '3vmin';
+
+                cell.appendChild(chip);
+                
+                // Trigger reflow to enable transition
+                void chip.offsetWidth; 
+                chip.classList.add('dropped');
+
+                // Update ARIA
+                cell.setAttribute('aria-label', `Ряд ${r+1}, Колонка ${c+1}, Игрок ${player}`);
+            }
+
+            switchTurn() {
+                this.currPlayer = this.currPlayer === P1 ? P2 : P1;
+                const pName = this.currPlayer === P1 ? 'ИГРОК 1' : (this.mode === 'pve' ? 'АРХИТЕКТОР' : 'ИГРОК 2');
+                this.updateStatus(`ЗАГРУЗКА ХОДА: ${pName}...`);
+
+                if (this.mode === 'pve' && this.currPlayer === P2) {
+                    this.aiThinking = true;
+                    // Random delay for realism
+                    setTimeout(() => this.makeAiMove(), 600 + Math.random() * 500);
+                }
+            }
+
+            makeAiMove() {
+                if (!this.gameActive) return;
+                
+                let col;
+                if (this.difficulty === 'easy') {
+                    col = this.getRandomMove();
+                } else if (this.difficulty === 'medium') {
+                    // Depth 4 is decent for browser JS without workers
+                    col = this.minimax(this.board, 4, -Infinity, Infinity, true)[1]; 
+                } else {
+                    // Hard - Depth 6 (might be slow on mobile, but requested "Perfect")
+                    // For 7x6 connect 4, depth 6-8 is strong. 
+                    col = this.minimax(this.board, 6, -Infinity, Infinity, true)[1];
+                }
+
+                // Fallback if minimax fails or returns undefined (shouldn't happen)
+                if (col === undefined || this.getAvailableRow(col) === -1) {
+                    col = this.getRandomMove();
+                }
+
+                this.aiThinking = false;
+                this.handleMove(col);
+            }
+
+            getRandomMove() {
+                const validMoves = [];
+                for (let c = 0; c < COLS; c++) {
+                    if (this.getAvailableRow(c) !== -1) validMoves.push(c);
+                }
+                return validMoves[Math.floor(Math.random() * validMoves.length)];
+            }
+
+            checkWin(r, c, player) {
+                // Directions: horizontal, vertical, diag-right, diag-left
+                const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];
+                
+                for (let [dr, dc] of directions) {
+                    let count = 1;
+                    let winningCells = [[r, c]];
+
+                    // Check positive direction
+                    for (let i = 1; i < 4; i++) {
+                        const nr = r + dr * i;
+                        const nc = c + dc * i;
+                        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && this.board[nr][nc] === player) {
+                            count++;
+                            winningCells.push([nr, nc]);
+                        } else break;
+                    }
+                    // Check negative direction
+                    for (let i = 1; i < 4; i++) {
+                        const nr = r - dr * i;
+                        const nc = c - dc * i;
+                        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && this.board[nr][nc] === player) {
+                            count++;
+                            winningCells.push([nr, nc]);
+                        } else break;
+                    }
+
+                    if (count >= 4) {
+                        this.highlightWin(winningCells);
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            highlightWin(cellsCoords) {
+                const style = getComputedStyle(document.body);
+                const winColor = style.getPropertyValue('--primary-color').trim();
+
+                cellsCoords.forEach(([r, c]) => {
+                    const cell = document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
+                    const chip = cell.querySelector('.chip');
+                    if (chip) {
+                        chip.classList.add('winner');
+                        // Add explosion effect at center of chip
+                        const rect = chip.getBoundingClientRect();
+                        explode(rect.left + rect.width/2, rect.top + rect.height/2, winColor);
+                    }
+                });
+            }
+
+            checkDraw() {
+                return this.board.every(row => row.every(cell => cell !== EMPTY));
+            }
+
+            endGame(winner) {
+                this.gameActive = false;
+                const statusEl = document.getElementById('status-text');
+                if (winner === 0) {
+                    statusEl.innerText = "СИСТЕМНЫЙ СБОЙ: НИЧЬЯ";
+                    statusEl.style.color = "var(--primary-color)";
+                } else {
+                    const winnerName = winner === P1 ? "ИГРОК 1" : (this.mode === 'pve' ? "ИСКУССТВЕННЫЙ ИНТЕЛЛЕКТ" : "ИГРОК 2");
+                    statusEl.innerText = `СИСТЕМА ВЗЛОМАНА: ПОБЕДА ${winnerName}`;
+                    
+                    // Big explosion center screen
+                    explode(window.innerWidth/2, window.innerHeight/2, winner === P1 ? '#0f0' : '#f00');
+                }
+            }
+
+            updateStatus(msg) {
+                document.getElementById('status-text').innerText = msg;
+            }
+
+            resetGame() {
+                this.initBoard();
+            }
+
+            // --- MINIMAX AI ---
+            // Returns [score, col]
+            minimax(board, depth, alpha, beta, maximizingPlayer) {
+                // Terminal states
+                if (this.isWinningMove(board, P2)) return [100000 + depth, -1]; // Prefer faster wins
+                if (this.isWinningMove(board, P1)) return [-100000 - depth, -1];
+                if (this.isFull(board)) return [0, -1];
+                if (depth === 0) return [this.evaluateBoard(board, P2), -1];
+
+                const validLocations = [];
+                for (let c = 0; c < COLS; c++) {
+                    if (board[0][c] === EMPTY) validLocations.push(c);
+                }
+
+                if (maximizingPlayer) {
+                    let value = -Infinity;
+                    let bestCol = validLocations[Math.floor(Math.random() * validLocations.length)];
+                    
+                    // Order moves: center first (optimization)
+                    validLocations.sort((a, b) => Math.abs(a - 3) - Math.abs(b - 3));
+
+                    for (let col of validLocations) {
+                        const row = this.getSimAvailableRow(board, col);
+                        const bCopy = board.map(arr => [...arr]);
+                        bCopy[row][col] = P2;
+                        
+                        const newScore = this.minimax(bCopy, depth - 1, alpha, beta, false)[0];
+                        
+                        if (newScore > value) {
+                            value = newScore;
+                            bestCol = col;
+                        }
+                        alpha = Math.max(alpha, value);
+                        if (alpha >= beta) break;
+                    }
+                    return [value, bestCol];
+                } else {
+                    let value = Infinity;
+                    let bestCol = validLocations[Math.floor(Math.random() * validLocations.length)];
+                    
+                    validLocations.sort((a, b) => Math.abs(a - 3) - Math.abs(b - 3));
+
+                    for (let col of validLocations) {
+                        const row = this.getSimAvailableRow(board, col);
+                        const bCopy = board.map(arr => [...arr]);
+                        bCopy[row][col] = P1;
+                        
+                        const newScore = this.minimax(bCopy, depth - 1, alpha, beta, true)[0];
+                        
+                        if (newScore < value) {
+                            value = newScore;
+                            bestCol = col;
+                        }
+                        beta = Math.min(beta, value);
+                        if (beta <= alpha) break;
+                    }
+                    return [value, bestCol];
+                }
+            }
+
+            getSimAvailableRow(board, col) {
+                for (let r = ROWS - 1; r >= 0; r--) {
+                    if (board[r][col] === EMPTY) return r;
+                }
+                return -1;
+            }
+
+            isWinningMove(board, piece) {
+                // Horizontal
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS - 3; c++) {
+                        if (board[r][c] == piece && board[r][c+1] == piece && board[r][c+2] == piece && board[r][c+3] == piece) return true;
+                    }
+                }
+                // Vertical
+                for (let r = 0; r < ROWS - 3; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        if (board[r][c] == piece && board[r+1][c] == piece && board[r+2][c] == piece && board[r+3][c] == piece) return true;
+                    }
+                }
+                // Pos Diagonal
+                for (let r = 0; r < ROWS - 3; r++) {
+                    for (let c = 0; c < COLS - 3; c++) {
+                        if (board[r][c] == piece && board[r+1][c+1] == piece && board[r+2][c+2] == piece && board[r+3][c+3] == piece) return true;
+                    }
+                }
+                // Neg Diagonal
+                for (let r = 3; r < ROWS; r++) {
+                    for (let c = 0; c < COLS - 3; c++) {
+                        if (board[r][c] == piece && board[r-1][c+1] == piece && board[r-2][c+2] == piece && board[r-3][c+3] == piece) return true;
+                    }
+                }
+                return false;
+            }
+
+            isFull(board) {
+                return board.every(row => row.every(cell => cell !== EMPTY));
+            }
+
+            evaluateBoard(board, piece) {
+                let score = 0;
+                const oppPiece = piece === P1 ? P2 : P1;
+
+                // Center column preference
+                const centerArray = [];
+                for(let r=0; r<ROWS; r++) centerArray.push(board[r][3]);
+                const centerCount = centerArray.filter(x => x === piece).length;
+                score += centerCount * 3;
+
+                // Horizontal
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS - 3; c++) {
+                        const window = [board[r][c], board[r][c+1], board[r][c+2], board[r][c+3]];
+                        score += this.evaluateWindow(window, piece, oppPiece);
+                    }
+                }
+                // Vertical
+                for (let c = 0; c < COLS; c++) {
+                    for (let r = 0; r < ROWS - 3; r++) {
+                        const window = [board[r][c], board[r+1][c], board[r+2][c], board[r+3][c]];
+                        score += this.evaluateWindow(window, piece, oppPiece);
+                    }
+                }
+                // Pos Diag
+                for (let r = 0; r < ROWS - 3; r++) {
+                    for (let c = 0; c < COLS - 3; c++) {
+                        const window = [board[r][c], board[r+1][c+1], board[r+2][c+2], board[r+3][c+3]];
+                        score += this.evaluateWindow(window, piece, oppPiece);
+                    }
+                }
+                // Neg Diag
+                for (let r = 0; r < ROWS - 3; r++) {
+                    for (let c = 0; c < COLS - 3; c++) {
+                        const window = [board[r+3][c], board[r+2][c+1], board[r+1][c+2], board[r][c+3]];
+                        score += this.evaluateWindow(window, piece, oppPiece);
+                    }
+                }
+                return score;
+            }
+
+            evaluateWindow(window, piece, oppPiece) {
+                let score = 0;
+                const pieceCount = window.filter(x => x === piece).length;
+                const emptyCount = window.filter(x => x === EMPTY).length;
+                const oppCount = window.filter(x => x === oppPiece).length;
+
+                if (pieceCount === 4) score += 100;
+                else if (pieceCount === 3 && emptyCount === 1) score += 5;
+                else if (pieceCount === 2 && emptyCount === 2) score += 2;
+
+                if (oppCount === 3 && emptyCount === 1) score -= 4; // Block opponent
+
+                return score;
+            }
+        }
+
+        /**
+         * UI MANAGER
+         */
+        const ui = {
+            settings: {
+                theme: 'green',
+                mode: 'pvp',
+                difficulty: 'medium',
+                starter: 'p1'
+            },
+
+            openSettings() {
+                document.getElementById('settings-modal').classList.add('active');
+                // Show/Hide difficulty based on mode
+                this.toggleDiffVisibility();
+            },
+
+            closeSettings() {
+                document.getElementById('settings-modal').classList.remove('active');
+            },
+
+            saveAndClose() {
+                // Apply Logic
+                game.starter = this.settings.starter === 'p1' ? P1 : P2;
+                game.mode = this.settings.mode;
+                game.difficulty = this.settings.difficulty;
+                
+                // Reset game with new settings
+                game.resetGame();
+                this.closeSettings();
+            },
+
+            setTheme(theme) {
+                this.settings.theme = theme;
+                document.body.className = `theme-${theme}`;
+                // Update buttons visual state
+                this.updateBtnSelection(event.target);
+            },
+
+            setMode(mode) {
+                this.settings.mode = mode;
+                this.toggleDiffVisibility();
+                this.updateBtnSelection(event.target);
+            },
+
+            setDifficulty(diff) {
+                this.settings.difficulty = diff;
+                this.updateBtnSelection(event.target);
+            },
+
+            setStarter(starter) {
+                this.settings.starter = starter;
+                this.updateBtnSelection(event.target);
+            },
+
+            toggleDiffVisibility() {
+                const diffRow = document.getElementById('difficulty-row');
+                if (this.settings.mode === 'pve') {
+                    diffRow.style.display = 'flex';
+                } else {
+                    diffRow.style.display = 'none';
+                }
+            },
+
+            updateBtnSelection(targetBtn) {
+                // Remove selected class from siblings
+                const parent = targetBtn.parentElement;
+                Array.from(parent.children).forEach(btn => btn.classList.remove('selected'));
+                targetBtn.classList.add('selected');
+            }
+        };
+
+        // Initialize Game
+        const game = new ConnectFour();
+
+    </script>
+</body>
+</html>
